@@ -49,7 +49,7 @@ At startup, and whenever the workspace is found without live sources, app/demo.p
 
 The Run once tab opens on Database tables with both live sources preselected, and its collapsible sections start open. MCP still uses OAuth; the consent page approves the connection for the shared demo workspace.
 
-Visitors share everything, including Reset demo data and scheduled jobs.
+Visitors share everything, including Reset demo data and scheduled jobs. Because the service is kept awake, scheduled jobs turn themselves off 15 minutes after they are created, started or resumed (CROSSCHECK_JOB_MAX_ACTIVE_SECONDS, default 900; 0 disables the cap). Jobs that were already enabled get a fresh 15-minute window. Run now still works on a paused job.
 
 ## Keep-alive
 

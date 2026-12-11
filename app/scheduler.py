@@ -1,5 +1,5 @@
 """Persistent interval scheduler. One local worker; SQLite leases prevent overlapping runs."""
-import asyncio,json,time
+import asyncio,json,os,time
 from contextlib import closing
 from typing import Literal
 from fastapi import HTTPException, Query
@@ -32,6 +32,14 @@ def compare_runs(previous,current):
     old=signatures(previous)
     return {'baseline':False,'new':len(now.keys()-old.keys()),'resolved':len(old.keys()-now.keys()),'changed':sum(now[k]!=old[k] for k in now.keys()&old.keys()),'unchanged':sum(now[k]==old[k] for k in now.keys()&old.keys())}
 
+# Shared demo: a job turns itself off this long after it is started or resumed (0 = never).
+def active_limit():
+    try:return max(0,int(os.getenv('CROSSCHECK_JOB_MAX_ACTIVE_SECONDS','900')))
+    except ValueError:return 900
+def auto_pause_at(enabled,now=None):
+    limit=active_limit()
+    return ((now or time.time())+limit) if enabled and limit else None
+
 def install_scheduler(app,b):
     def replace(id,changes):
         owner=require_owner()
@@ -60,6 +68,7 @@ def install_scheduler(app,b):
             job=json.loads(row[0])
             if job.get('lease_until',0)>now:raise HTTPException(409,'This job is already running.')
             if not manual and (not job['enabled'] or job['next_run_at']>now):return None
+            if not manual and job.get('auto_pause_at') and job['auto_pause_at']<=now:return None
             job.update(lease_until=now+600,state='running',last_started_at=now)
             db.execute('UPDATE records SET payload=? WHERE id=? AND owner=?',(json.dumps(job),id,owner))
         return job
@@ -123,7 +132,20 @@ def install_scheduler(app,b):
             with closing(b.storage.connect(b.DB)) as db:rows=db.execute("SELECT owner,payload FROM records WHERE kind='job' AND owner IS NOT NULL").fetchall()
             for owner,text in rows:
                 job=json.loads(text)
-                if not job['enabled'] or job.get('lease_until',0)>now or job['next_run_at']>now:continue
+                if not job['enabled'] or job.get('lease_until',0)>now:continue
+                limit=job.get('auto_pause_at')
+                if limit is None and active_limit():
+                    # Jobs enabled before the cap existed get a fresh 15-minute window.
+                    token=owner_context.set(owner)
+                    try:replace(job['id'],{'auto_pause_at':auto_pause_at(True,now)})
+                    finally:owner_context.reset(token)
+                    continue
+                if limit and limit<=now:
+                    token=owner_context.set(owner)
+                    try:replace(job['id'],{'enabled':False,'state':'paused','auto_paused':True})
+                    finally:owner_context.reset(token)
+                    continue
+                if job['next_run_at']>now:continue
                 token=owner_context.set(owner)
                 try:
                     try:perform(job['id'])
@@ -140,16 +162,16 @@ def install_scheduler(app,b):
     @app.post('/api/jobs')
     def create(p:JobInput):
         validate_sources(p)
-        return b.save('job',p.model_dump()|{'name':p.name.strip(),'state':'scheduled' if p.enabled else 'paused','next_run_at':time.time()+p.interval_seconds,'lease_until':0,'last_status':'not_run','last_error':None})
+        return b.save('job',p.model_dump()|{'name':p.name.strip(),'state':'scheduled' if p.enabled else 'paused','next_run_at':time.time()+p.interval_seconds,'lease_until':0,'last_status':'not_run','last_error':None,'auto_pause_at':auto_pause_at(p.enabled),'auto_paused':False})
     @app.put('/api/jobs/{id}')
     def update(id:str,p:JobInput):
         validate_sources(p)
         if b.get('job',id).get('lease_until',0)>time.time():raise HTTPException(409,'Wait for the running job to finish before changing its inputs.')
-        return replace(id,p.model_dump()|{'name':p.name.strip(),'state':'scheduled' if p.enabled else 'paused','next_run_at':time.time()+p.interval_seconds})
+        return replace(id,p.model_dump()|{'name':p.name.strip(),'state':'scheduled' if p.enabled else 'paused','next_run_at':time.time()+p.interval_seconds,'auto_pause_at':auto_pause_at(p.enabled),'auto_paused':False})
     @app.post('/api/jobs/{id}/enabled')
     def toggle(id:str,p:ToggleInput):
         job=b.get('job',id)
-        return replace(id,{'enabled':p.enabled,'state':'running' if job.get('lease_until',0)>time.time() else ('scheduled' if p.enabled else 'paused'),'next_run_at':time.time()+job['interval_seconds']})
+        return replace(id,{'enabled':p.enabled,'state':'running' if job.get('lease_until',0)>time.time() else ('scheduled' if p.enabled else 'paused'),'next_run_at':time.time()+job['interval_seconds'],'auto_pause_at':auto_pause_at(p.enabled),'auto_paused':False})
     @app.post('/api/jobs/{id}/run')
     def run_now(id:str):return scheduler.run(id)
     @app.get('/api/events')

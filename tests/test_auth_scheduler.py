@@ -49,6 +49,26 @@ class AuthSchedulerTests(unittest.TestCase):
         response=self.client.post('/api/jobs',json=payload)
         self.assertEqual(response.status_code,200,response.text)
         return response.json(),payload
+    def test_demo_jobs_turn_off_after_15_minutes(self):
+        job,_=self.job()
+        start=time.time();self.assertAlmostEqual(job['auto_pause_at'],start+900,delta=5)
+        server.scheduler.tick(start+20)
+        self.assertTrue(self.client.get('/api/jobs').json()[0]['enabled'])
+        server.scheduler.tick(start+901)
+        paused=self.client.get('/api/jobs').json()[0]
+        self.assertFalse(paused['enabled']);self.assertEqual(paused['state'],'paused');self.assertTrue(paused['auto_paused'])
+        runs=len(self.client.get('/api/runs').json());server.scheduler.tick(start+2000)
+        self.assertEqual(len(self.client.get('/api/runs').json()),runs)
+        resumed=self.client.post('/api/jobs/'+job['id']+'/enabled',json={'enabled':True}).json()
+        self.assertTrue(resumed['enabled']);self.assertFalse(resumed['auto_paused']);self.assertGreater(resumed['auto_pause_at'],time.time()+800)
+        self.assertIsNone(self.client.post('/api/jobs/'+job['id']+'/enabled',json={'enabled':False}).json()['auto_pause_at'])
+    def test_jobs_enabled_before_the_cap_get_a_window(self):
+        job,_=self.job()
+        with closing(sqlite3.connect(server.DB)) as db,db:
+            data=json.loads(db.execute('SELECT payload FROM records WHERE id=?',(job['id'],)).fetchone()[0]);data.pop('auto_pause_at')
+            db.execute('UPDATE records SET payload=? WHERE id=?',(json.dumps(data),job['id']))
+        now=time.time();server.scheduler.tick(now)
+        self.assertAlmostEqual(self.client.get('/api/jobs').json()[0]['auto_pause_at'],now+900,delta=5)
     def test_scheduled_job_lifecycle(self):
         job,payload=self.job(enabled=False)
         self.assertEqual(self.bclient.get('/api/jobs').json(),[])
