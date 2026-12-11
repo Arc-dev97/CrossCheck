@@ -41,6 +41,16 @@ Render Free sleeps after inactivity; scheduled jobs stop while asleep and resume
 
 References: https://render.com/docs/free ; https://render.com/docs/deploy-fastapi ; https://render.com/docs/python-version ; https://www.psycopg.org/psycopg3/docs/basic/transactions.html
 
+## Keep-alive
+
+Render Free sleeps after about 15 idle minutes, and a sleeping service makes no database queries, so the Supabase Free project eventually pauses for inactivity (about 7 days). A paused project takes the whole app down, because app state lives there.
+
+- .github/workflows/keepalive.yml pings GET /healthz every 10 minutes from GitHub Actions. /healthz is unauthenticated and runs one real query against the app-state schema, so each ping keeps Render warm and counts as Supabase activity. Override the target with the repository variable CROSSCHECK_URL.
+- A failed ping fails the workflow run, and GitHub emails the repository owner. If the body says the database is unreachable, restore the project in the Supabase dashboard.
+- A weekly run re-enables the schedule, because GitHub disables scheduled workflows in public repositories after 60 days without repository activity.
+- One always-warm free service uses about 744 of Render's 750 free instance hours a month. Lower the cron frequency if other free services share the workspace.
+- When the database is unreachable, pages return a 503 "waking up" page that retries every 20 seconds, and API calls return a JSON 503, instead of a bare 500.
+
 ## Deployed service
 
 - App: https://crosscheck-demo.onrender.com

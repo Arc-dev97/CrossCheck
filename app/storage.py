@@ -13,6 +13,23 @@ from psycopg import sql
 from psycopg.pq import TransactionStatus
 from psycopg_pool import ConnectionPool
 
+# A paused or unreachable database surfaces as a connection error or a pool timeout (a subclass).
+DatabaseUnavailable=psycopg.OperationalError
+
+def unavailable_response(request):
+    """503 shown while the hosted database is asleep or paused, instead of a bare 500."""
+    from starlette.responses import HTMLResponse,JSONResponse
+    headers={'Retry-After':'30','Cache-Control':'no-store'}
+    path=request.url.path
+    if path.startswith(('/api/','/mcp','/healthz','/token','/register','/.well-known/')) or 'text/html' not in request.headers.get('accept',''):
+        return JSONResponse({'error':'The CrossCheck database is temporarily unavailable. Try again shortly.'},status_code=503,headers=headers)
+    page=('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+          '<meta http-equiv="refresh" content="20"><title>CrossCheck is waking up</title>'
+          '<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;line-height:1.5;color:#1f2933">'
+          '<h1 style="font-size:1.4rem">CrossCheck is waking up</h1>'
+          '<p>The demo database is temporarily unavailable. This page retries automatically every 20 seconds.</p></body>')
+    return HTMLResponse(page,status_code=503,headers=headers)
+
 _pools={}
 _guard=threading.Lock()
 WRITE_LOCK=873210649

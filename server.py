@@ -70,6 +70,15 @@ async def validation_error(request,exc):
     return JSONResponse({'error':'; '.join('.'.join(str(x) for x in e['loc'])+': '+e['msg'] for e in exc.errors())},status_code=422)
 @app.exception_handler(ValueError)
 async def value_error(request,exc): return JSONResponse({'error':str(exc)},status_code=400)
+@app.exception_handler(storage.DatabaseUnavailable)
+async def database_unavailable(request,exc): return storage.unavailable_response(request)
+@app.api_route('/healthz',methods=['GET','HEAD'])
+def healthz():
+    # Unauthenticated keep-alive target: one real query against app state, so pings also count as database activity.
+    try:
+        with closing(storage.connect(DB)) as db:db.execute('SELECT 1').fetchone()
+    except storage.DatabaseUnavailable:return JSONResponse({'ok':False,'database':'unreachable'},status_code=503)
+    return {'ok':True,'database':'ok'}
 @app.get('/')
 def home(request:Request): return FileResponse(ROOT/('app/index.html' if request.state.user else 'app/login.html'))
 @app.get('/assets/live.js')

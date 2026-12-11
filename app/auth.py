@@ -51,7 +51,8 @@ def install_auth(app,b):
     b.resolve_session=resolve_session
     @app.middleware('http')
     async def identity(request,call_next):
-        user=resolve_session(request.cookies.get('reconcile_session'))
+        try:user=resolve_session(request.cookies.get('reconcile_session'))
+        except b.storage.DatabaseUnavailable:return b.storage.unavailable_response(request)
         path=request.url.path
         request.state.mcp_token=None
         if path.startswith('/mcp') and request.headers.get('authorization','').lower().startswith('bearer '):
