@@ -80,7 +80,7 @@ def healthz():
     except storage.DatabaseUnavailable:return JSONResponse({'ok':False,'database':'unreachable'},status_code=503)
     return {'ok':True,'database':'ok'}
 @app.get('/')
-def home(request:Request): return FileResponse(ROOT/('app/index.html' if request.state.user else 'app/login.html'))
+def home(request:Request): return FileResponse(ROOT/'app/index.html')
 @app.get('/assets/live.js')
 def live_script():return FileResponse(ROOT/'app/live.js',media_type='text/javascript')
 
@@ -159,6 +159,9 @@ scheduler=install_scheduler(app,sys.modules[__name__])
 from app.mcp_tools import install_mcp
 import sys
 mcp=install_mcp(app,sys.modules[__name__])
+from app.demo import install_demo
+seed_demo=install_demo(sys.modules[__name__])
+if storage.is_postgres(DB) or os.getenv('CROSSCHECK_DEMO_SEED')=='1':seed_demo()
 
 if __name__=='__main__':
     import uvicorn

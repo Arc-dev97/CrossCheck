@@ -18,7 +18,7 @@
    </a>
    <div class="header-actions">
     <span class="workspace-pill">
-     Your workspace
+     Shared demo workspace
     </span>
     <button aria-label="Open notifications" class="icon-button" id="headerNotifications">
      Notifications
@@ -45,11 +45,6 @@
       <button class="secondary" disabled="" id="undoReset">
        Undo last reset
       </button>
-      <form action="/auth/logout" method="post">
-       <button class="secondary" type="submit">
-        Sign out
-       </button>
-      </form>
      </div>
     </details>
    </div>
@@ -215,7 +210,7 @@
       </p>
      </div>
     </section>
-    <details class="card assistant-drafts">
+    <details class="card assistant-drafts" open="">
      <summary>
       Load an assistant-created draft
      </summary>
@@ -236,7 +231,7 @@
       </button>
      </div>
     </details>
-    <details class="card hidden" id="sourceProfiles">
+    <details class="card hidden" id="sourceProfiles" open="">
      <summary>
       Inspect source columns and samples
      </summary>
@@ -858,7 +853,7 @@
      Your setup stays connected.
     </b>
     <p>
-     Database connections, live table definitions, saved recipes, and sign-in are kept. Your actual Supabase tables are unchanged.
+     Database connections, live table definitions and saved recipes are kept. Your actual Supabase tables are unchanged.
     </p>
    </div>
    <p id="resetStatus" role="status">

@@ -12,9 +12,9 @@ services:
     healthCheckPath: /api/auth/me
     autoDeployTrigger: "off"
     envVars:
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: GOOGLE_CLIENT_SECRET
+      # Optional: postgresql:// URL of the SELECT-only reader for reconcile_demo.
+      # Without it, an existing saved reconcile_demo connection is reused.
+      - key: CROSSCHECK_DEMO_SOURCE_URL
         sync: false
       - key: CROSSCHECK_DATABASE_URL
         sync: false

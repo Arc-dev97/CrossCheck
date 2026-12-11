@@ -1,6 +1,6 @@
 # CrossCheck
 
-Google login is now required. Follow GOOGLE_LOGIN_SETUP.md to add your Google Web OAuth client credentials locally in .env and restart the server. The user has verified real Google sign-in and cross-account isolation. No development bypass exists in server.py.
+There is no sign-in. Every visitor works in one shared demo workspace that is pre-connected to the live reconcile_demo tables (Live employee expense claims, Live uploaded invoices) and the Live employee expense audit recipe. See app/demo.py and DEPLOYMENT.md. MCP clients still authorize through OAuth, and their consent is granted for the shared demo workspace. GOOGLE_LOGIN_SETUP.md describes the earlier Google sign-in and is kept for history.
 
 Run `.\.venv\Scripts\python.exe server.py` and open http://localhost:8000. Keep localhost as the canonical host. API docs at /docs also require login.
 
@@ -10,7 +10,7 @@ Install with `python -m venv .venv` then `.\.venv\Scripts\python.exe -m pip inst
 
 ## Architecture
 
-FastAPI + Authlib Google OpenID Connect + opaque server sessions + owner-scoped storage: SQLite locally or durable Supabase PostgreSQL on the free hosted service. Python CSV/dictionary/Decimal reconciliation remains deterministic. No DuckDB or AI inference is required. Preserved source rows, reusable recipe versions, immutable previews and runs, CSV exports, and assistant draft review are implemented.
+FastAPI + one shared demo identity (MCP over OAuth) + owner-scoped storage: SQLite locally or durable Supabase PostgreSQL on the free hosted service. Python CSV/dictionary/Decimal reconciliation remains deterministic. No DuckDB or AI inference is required. Preserved source rows, reusable recipe versions, immutable previews and runs, CSV exports, and assistant draft review are implemented.
 
 ## Scheduling
 
@@ -18,7 +18,7 @@ Scheduled jobs select two fixed saved versions or two live Supabase table source
 
 ## Data and isolation
 
-All datasets, recipes, drafts, previews, runs, jobs and events are scoped to verified Google identities. Original anonymous prototype records remain in the database with no owner and are not assigned to the first account. New users can reload demo examples in their own workspace. Uploaded files, snapshots and sessions are stored in data/workspace.sqlite3. Session-signing material is stored under ignored data/. .env is ignored. Do not commit these files.
+All datasets, recipes, drafts, previews, runs, jobs and events are owner-scoped; browser visitors share the demo owner, and each MCP grant acts as that owner. Original anonymous prototype records remain in the database with no owner and are not assigned to the first account. New users can reload demo examples in their own workspace. Uploaded files, snapshots and sessions are stored in data/workspace.sqlite3. Session-signing material is stored under ignored data/. .env is ignored. Do not commit these files.
 
 ## Demos
 

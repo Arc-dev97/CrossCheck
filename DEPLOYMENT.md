@@ -9,7 +9,7 @@ CrossCheck runs as one Python web service on Render Free. Its durable applicatio
 - Start: uvicorn server:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips '*'
 - Singapore region, Free compute, one worker, no persistent disk. Auto-deploy disabled during validation.
 - Health check: /api/auth/me.
-- Private environment: CROSSCHECK_DATABASE_URL, APP_SECRET_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET.
+- Private environment: CROSSCHECK_DATABASE_URL, APP_SECRET_KEY. Optional: CROSSCHECK_DEMO_SOURCE_URL (see Shared demo workspace). Google client variables are no longer used.
 - The assigned Render HTTPS address is read from RENDER_EXTERNAL_URL. Optional APP_BASE_URL/PUBLIC_BASE_URL overrides must equal that address; do not copy localhost or old tunnel overrides to Render.
 - RENDER_GIT_COMMIT provides the deployed source revision in diagnostic records.
 
@@ -40,6 +40,16 @@ PostgreSQL transactions and advisory locks retain write serialization, one-use t
 Render Free sleeps after inactivity; scheduled jobs stop while asleep and resume after the service wakes. This is suitable for an interactive demo, not unattended daily monitoring. Supabase project quotas and pause rules also apply. No paid hosting has been authorized.
 
 References: https://render.com/docs/free ; https://render.com/docs/deploy-fastapi ; https://render.com/docs/python-version ; https://www.psycopg.org/psycopg3/docs/basic/transactions.html
+
+## Shared demo workspace
+
+There is no sign-in. Every browser visitor is the same demo user (CROSSCHECK_DEMO_OWNER, default shared-demo-workspace), so everyone sees the same workspace. Old Google sessions are cleared at startup.
+
+At startup, and whenever the workspace is found without live sources, app/demo.py makes sure it has a SELECT-only connection named "Live demo tables (Supabase)", the two sources (employee_expenses, uploaded_invoices) and the "Live employee expense audit" recipe. Credentials come from CROSSCHECK_DEMO_SOURCE_URL when it is set. Otherwise the most recent saved connection to the reconcile_demo schema in any workspace is copied, still encrypted with APP_SECRET_KEY. Workspace reset keeps connections, sources and recipes.
+
+The Run once tab opens on Database tables with both live sources preselected, and its collapsible sections start open. MCP still uses OAuth; the consent page approves the connection for the shared demo workspace.
+
+Visitors share everything, including Reset demo data and scheduled jobs.
 
 ## Keep-alive
 

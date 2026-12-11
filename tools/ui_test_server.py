@@ -1,11 +1,11 @@
-"""Isolated browser QA with a mock OIDC provider. Never used by server.py.
-Run with --isolated-qa. Uses a temporary database and a synthetic identity, not Google.
+"""Isolated browser QA with fixture tables. Never used by server.py.
+Run with --isolated-qa. Uses a temporary database; the fixtures belong to the shared demo user.
 """
 import sys,os,tempfile,sqlite3,secrets
 from pathlib import Path
 from contextlib import closing
 if '--isolated-qa' not in sys.argv:raise SystemExit('This test harness requires --isolated-qa.')
-os.environ.update(GOOGLE_CLIENT_ID='qa-only',GOOGLE_CLIENT_SECRET='qa-only',APP_BASE_URL='http://localhost:8001',PUBLIC_BASE_URL='http://localhost:8001')
+os.environ.update(APP_BASE_URL='http://localhost:8001',PUBLIC_BASE_URL='http://localhost:8001')
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import server
 from fastapi.responses import RedirectResponse
@@ -29,7 +29,7 @@ fixture={'schema':{'claims':[('row_id','bigint'),('ref','text'),('amount','numer
 @contextmanager
 def fixture_session(connection):yield FixtureCursor(fixture)
 server.sources.session=fixture_session
-fixture_owner=hashlib.sha256(b'google:isolated-ui-fixture').hexdigest()
+fixture_owner=server.demo_user['id']
 token=owner_context.set(fixture_owner)
 try:
     connection=server.sources.create_connection(ConnectionInput(name='QA fixture database',host='aws-0-test.pooler.supabase.com',username='qa',password='fixture-only'))
@@ -38,15 +38,7 @@ try:
     for index in range(13):server.save('event',{'job_id':'qa-fixture','job_name':'QA notification '+str(index+1),'status':'failed','summary':{},'error':'Synthetic browser test notification','delivery_status':'not_connected'})
 finally:owner_context.reset(token)
 
-async def mock_redirect(request,redirect_uri):
-    state=secrets.token_urlsafe(24);request.session['qa_state']=state
-    return RedirectResponse('/auth/google/callback?state='+state)
-async def mock_token(request):
-    expected=request.session.pop('qa_state',None)
-    if not expected or not secrets.compare_digest(expected,request.query_params.get('state','')):raise ValueError('Invalid QA state')
-    return {'userinfo':{'sub':'isolated-ui-fixture','email':'qa@example.test','email_verified':True,'name':'QA fixture — mock Google'}}
-server.oauth.google.authorize_redirect=mock_redirect
-server.oauth.google.authorize_access_token=mock_token
+# Every browser visitor is the demo user, so the fixture workspace opens directly.
 if __name__=='__main__':
     import uvicorn
     try:uvicorn.run(server.app,host='127.0.0.1',port=8001,access_log=False)

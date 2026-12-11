@@ -42,14 +42,14 @@ def cleanup_fixture():
 
 async def main():
     async with httpx.AsyncClient(timeout=30) as http:
-        health=await http.get(BASE+'/api/auth/me');assert health.status_code==200 and health.json()['google_configured']
+        health=await http.get(BASE+'/healthz');assert health.status_code==200 and health.json()['ok']
         if '--restart' in sys.argv:
             proof=json.loads(PROOF.read_text());cookie={'Cookie':'reconcile_session='+proof['session']}
             identity=await http.get(BASE+'/api/auth/me',headers=cookie);assert identity.json()['authenticated']
             saved=await http.get(BASE+'/api/runs/'+proof['run_id'],headers=cookie);assert saved.status_code==200 and saved.json()['result']['summary']==proof['summary']
             cleanup_fixture()
             print(json.dumps({'hosted_restart_persistence':True,'saved_session_valid':True,'saved_report_unchanged':True,'synthetic_workspace_removed':True}));return
-        rejected=await http.get(BASE+'/api/runs');assert rejected.status_code==401
+        rejected=await http.get(BASE+'/mcp/');assert rejected.status_code==401
         session_cookie=server.issue_session({'id':OWNER,'email':'hosted-qa@example.test','name':'Hosted protocol QA'})
         cookie={'Cookie':'reconcile_session='+session_cookie}
         provider=server.mcp_oauth

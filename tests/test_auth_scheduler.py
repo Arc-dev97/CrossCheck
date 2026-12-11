@@ -15,16 +15,26 @@ class AuthSchedulerTests(unittest.TestCase):
         test_api.ApiTests.setUp(self)
         self.bclient=TestClient(server.app)
         self.bclient.cookies.set('reconcile_session',server.issue_session({'id':'test-user-b','email':'b@example.test','name':'QA B'}))
-    def test_unauthenticated_and_logout(self):
+    def test_visitors_share_demo_workspace_without_sign_in(self):
+        demo=server.demo_user['id']
         anonymous=TestClient(server.app)
-        self.assertIn('Continue with Google',anonymous.get('/').text)
-        for path in ['/api/datasets','/api/recipes','/api/runs','/api/jobs','/api/events','/mcp/','/docs']:
-            self.assertEqual(anonymous.get(path).status_code,401,path)
+        home=anonymous.get('/');self.assertEqual(home.status_code,200);self.assertNotIn('Continue with Google',home.text)
+        me=anonymous.get('/api/auth/me').json();self.assertTrue(me['authenticated']);self.assertTrue(me['shared_demo']);self.assertEqual(me['user']['id'],demo)
+        for path in ['/api/datasets','/api/recipes','/api/runs','/api/jobs','/api/events']:
+            self.assertEqual(anonymous.get(path).status_code,200,path)
+        # Two visitors see the same workspace.
+        dataset=anonymous.post('/api/datasets',json={'name':'shared.csv','text':'id\n1\n'}).json()
+        self.assertEqual(TestClient(server.app).get('/api/datasets/'+dataset['id']).status_code,200)
+        # MCP still requires an OAuth bearer token, even for browser visitors.
+        self.assertEqual(anonymous.get('/mcp/').status_code,401)
         anonymous.cookies.set('reconcile_session','forged')
-        self.assertEqual(anonymous.get('/api/jobs').status_code,401)
+        self.assertEqual(anonymous.get('/api/auth/me').json()['user']['id'],demo)
+        # Old sign-in links go straight to the app.
+        self.assertEqual(anonymous.get('/auth/google?next=/oauth/consent?request_id=x',follow_redirects=False).headers['location'],'/oauth/consent?request_id=x')
+        self.assertEqual(anonymous.get('/auth/google?next=//evil.example',follow_redirects=False).headers['location'],'/')
         self.assertEqual(self.client.get('/api/auth/me').json()['user']['id'],'test-user-a')
         self.client.post('/auth/logout',follow_redirects=False)
-        self.assertEqual(self.client.get('/api/datasets').status_code,401)
+        self.assertEqual(self.client.get('/api/auth/me').json()['user']['id'],demo)
     def test_owner_isolation(self):
         self.assertEqual(self.bclient.get('/api/datasets').json(),[])
         self.assertEqual(self.bclient.get('/api/datasets/'+self.a).status_code,404)
@@ -78,4 +88,5 @@ class AuthSchedulerTests(unittest.TestCase):
         for interval in [0,1,14,604801]:
             self.assertEqual(self.client.post('/api/jobs',json=payload|{'interval_seconds':interval}).status_code,422)
         with closing(sqlite3.connect(server.DB)) as db,db:db.execute('UPDATE sessions SET expires=0 WHERE user_id=?',('test-user-a',))
-        self.assertEqual(self.client.get('/api/jobs').status_code,401)
+        # An expired QA session falls back to the shared demo workspace, never to the old owner.
+        self.assertNotIn(job['id'],[j['id'] for j in self.client.get('/api/jobs').json()])

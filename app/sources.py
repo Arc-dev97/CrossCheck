@@ -11,6 +11,7 @@ from cryptography.fernet import Fernet
 from pydantic import Field, SecretStr, model_validator
 from fastapi import HTTPException
 from app.models import StrictModel, Pair
+from app.auth import require_owner
 from app.engine import profile, read_csv
 
 def root_certificate():return str(Path(__file__).parent/'certs/supabase-prod-ca-2021.crt')
@@ -169,14 +170,20 @@ class SourceManager:
 
 def install_sources(app,b):
     manager=SourceManager(b)
+    def seeded(kind):
+        rows=b.listing(kind)
+        # The shared demo workspace must always offer the live tables; repair it on first empty read.
+        if not rows and getattr(b,'ensure_demo_workspace',None) and require_owner()==b.demo_user['id']:
+            b.ensure_demo_workspace();rows=b.listing(kind)
+        return rows
     @app.get('/api/connections')
-    def connections():return [manager.public_connection(c) for c in b.listing('connection')]
+    def connections():return [manager.public_connection(c) for c in seeded('connection')]
     @app.post('/api/connections')
     def create_connection(p:ConnectionInput):return manager.create_connection(p)
     @app.get('/api/connections/{id}/tables')
     def tables(id:str):return manager.schema(id)
     @app.get('/api/sources')
-    def sources():return b.listing('source')
+    def sources():return seeded('source')
     @app.post('/api/sources')
     def create_source(p:SourceInput):return manager.create_source(p)
     @app.post('/api/sources/snapshot')
