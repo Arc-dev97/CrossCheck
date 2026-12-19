@@ -31,10 +31,10 @@ jobs:
           blocked=0
           for attempt in 1 2 3 4; do
             code=$(curl -sS -D headers.txt -o body.json -w '%{http_code}' --max-time 90 "$APP_URL/healthz" || echo 000)
-            if grep -qi '^cf-mitigated: *challenge' headers.txt 2>/dev/null || grep -q 'challenge-platform' body.json 2>/dev/null; then
-              # Cloudflare in front of Render sometimes challenges GitHub's shared runner IPs.
+            if [ "$code" = 429 ] || grep -qi '^cf-mitigated: *challenge' headers.txt 2>/dev/null || grep -q 'challenge-platform' body.json 2>/dev/null; then
+              # Cloudflare in front of Render sometimes rate-limits or challenges GitHub's shared runner IPs.
               # That says nothing about whether CrossCheck is up, so don't print the challenge page.
-              echo "Attempt $attempt: HTTP $code (Cloudflare bot check blocked this runner)"
+              echo "Attempt $attempt: HTTP $code (Cloudflare rate limit or bot check blocked this runner)"
               blocked=$((blocked+1))
             else
               echo "Attempt $attempt: HTTP $code $(head -c 300 body.json 2>/dev/null)"
