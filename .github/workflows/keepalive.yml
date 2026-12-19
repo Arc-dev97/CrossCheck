@@ -28,13 +28,25 @@ jobs:
       - name: Ping app and database
         run: |
           # A cold Render start can take about a minute, so allow long requests and a few retries.
+          blocked=0
           for attempt in 1 2 3 4; do
-            code=$(curl -sS -o body.json -w '%{http_code}' --max-time 90 "$APP_URL/healthz" || echo 000)
-            echo "Attempt $attempt: HTTP $code $(cat body.json 2>/dev/null)"
-            [ "$code" = 200 ] && exit 0
+            code=$(curl -sS -D headers.txt -o body.json -w '%{http_code}' --max-time 90 "$APP_URL/healthz" || echo 000)
+            if grep -qi '^cf-mitigated: *challenge' headers.txt 2>/dev/null || grep -q 'challenge-platform' body.json 2>/dev/null; then
+              # Cloudflare in front of Render sometimes challenges GitHub's shared runner IPs.
+              # That says nothing about whether CrossCheck is up, so don't print the challenge page.
+              echo "Attempt $attempt: HTTP $code (Cloudflare bot check blocked this runner)"
+              blocked=$((blocked+1))
+            else
+              echo "Attempt $attempt: HTTP $code $(head -c 300 body.json 2>/dev/null)"
+              [ "$code" = 200 ] && exit 0
+            fi
             sleep 20
           done
-          echo "::error::CrossCheck health check failed. If the response says the database is unreachable, restore the Supabase project in its dashboard."
+          if [ "$blocked" = 4 ]; then
+            echo "::warning::Cloudflare blocked GitHub's runner on every attempt, so CrossCheck could not be checked this run. This is not a site outage; the next run will try again."
+            exit 0
+          fi
+          echo "::error::CrossCheck health check failed. An empty 503 comes from Render (see status.render.com). A JSON body saying the database is unreachable means the Supabase project needs restoring in its dashboard."
           exit 1
 
       - name: Keep this scheduled workflow enabled
